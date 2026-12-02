@@ -88,10 +88,16 @@ const LINE =
 
 // Hard gate: the sealed scorer accepts UTF-8 text of 1 to 200 characters,
 // one line, not only whitespace. This program holds itself to under 200
-// (1..199) and refuses to write anything outside that range.
+// (1..199) and refuses to write anything outside that range. The gate
+// counts characters, so the check below is on the string; the read-back
+// check below it is on raw bytes, so an encoding slip cannot pass
+// silently (the line is plain ASCII, so bytes and characters agree).
 const MAX_ENTRY_CHARS = 199;
 if (LINE.length < 1 || LINE.length > MAX_ENTRY_CHARS) {
   throw new Error(`entry length ${LINE.length} is outside 1..199`);
+}
+if (Buffer.byteLength(LINE, "utf8") !== LINE.length) {
+  throw new Error("entry must be plain ASCII so bytes equal characters");
 }
 if (LINE.includes("\n") || LINE.includes("\r")) {
   throw new Error("entry must be a single line");
@@ -111,5 +117,13 @@ const roundTrip = readFileSync(outPath, "utf8");
 if (roundTrip !== LINE) {
   throw new Error(
     `read-back mismatch: entry.txt is ${roundTrip.length} chars, expected ${LINE.length}`,
+  );
+}
+// Byte-level read-back: the file must be exactly LINE encoded as UTF-8,
+// with no trailing newline and no byte-order mark.
+const rawBytes = readFileSync(outPath);
+if (!rawBytes.equals(Buffer.from(LINE, "utf8"))) {
+  throw new Error(
+    `byte mismatch: entry.txt is ${rawBytes.length} bytes, expected ${Buffer.byteLength(LINE, "utf8")}`,
   );
 }
